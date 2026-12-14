@@ -1,0 +1,41 @@
+Microsoft (R) COFF/PE Dumper Version 14.52.37032.0
+Copyright (C) Microsoft Corporation.  All rights reserved.
+
+
+Dump of file C:\Windows\SysWOW64\dsound.dll
+
+File Type: DLL
+
+  Section contains the following exports for DSOUND.dll
+
+    00000000 characteristics
+    A7D4E73F time date stamp
+        0.00 version
+           1 ordinal base
+          12 number of functions
+          12 number of names
+
+    ordinal hint RVA      name
+
+          6    0 0003BE50 DirectSoundCaptureCreate
+         12    1 0003BD30 DirectSoundCaptureCreate8
+          7    2 0003BF60 DirectSoundCaptureEnumerateA
+          8    3 0003BF80 DirectSoundCaptureEnumerateW
+          1    4 0003BFA0 DirectSoundCreate
+         11    5 000302D0 DirectSoundCreate8
+          2    6 0003C0B0 DirectSoundEnumerateA
+          3    7 0003C0D0 DirectSoundEnumerateW
+         10    8 0003C0F0 DirectSoundFullDuplexCreate
+          4    9 00045060 DllCanUnloadNow
+          5    A 0002D060 DllGetClassObject
+          9    B 0003C3C0 GetDeviceID
+
+  Summary
+
+        2000 .data
+        1000 .didat
+        2000 .idata
+        5000 .reloc
+        1000 .rsrc
+       72000 .text
+        1000 RT_CODE
