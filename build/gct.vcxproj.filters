@@ -22,6 +22,9 @@
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\local_transport.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\steam_transport.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\net.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

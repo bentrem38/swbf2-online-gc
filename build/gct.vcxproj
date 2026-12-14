@@ -372,6 +372,7 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\gct\lua_bridge.cpp" />
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\wire.cpp" />
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\local_transport.cpp" />
+    <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\steam_transport.cpp" />
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\net.cpp" />
   </ItemGroup>
   <ItemGroup />

@@ -12,8 +12,9 @@
 #include "transport.hpp"
 
 struct NetSettings {
-   std::string backend = "local"; // "local" for now; "steam" in Phase 4b
+   std::string backend = "steam"; // "steam" for players, "local" for development
    uint16_t local_port = 47100;
+   int max_players = 4;           // the host included
 };
 
 struct NetEvent {

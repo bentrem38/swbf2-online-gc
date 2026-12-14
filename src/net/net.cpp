@@ -8,6 +8,9 @@
 #include "../gct/log.hpp"
 #include "../gct/version.hpp"
 #include "local_transport.hpp"
+#ifdef _WIN32
+#include "steam_transport.hpp"
+#endif
 #include "wire.hpp"
 
 namespace {
@@ -188,6 +191,16 @@ static bool make_transport()
       g_transport = std::make_unique<LocalTransport>(g_settings.local_port);
       return true;
    }
+#ifdef _WIN32
+   if (g_settings.backend == "steam") {
+      if (!SteamTransport::available()) {
+         log_line("Net: the Steam backend is not available (see the Steam: lines above)");
+         return false;
+      }
+      g_transport = std::make_unique<SteamTransport>(g_settings.max_players);
+      return true;
+   }
+#endif
    log_line("Net: unknown backend \"%s\"", g_settings.backend.c_str());
    return false;
 }
@@ -197,12 +210,13 @@ bool net_host()
    if (g_transport && g_transport->active()) return g_transport->is_host();
    if (!make_transport()) return false;
    if (!g_transport->create_lobby()) {
-      log_line("Net: could not host on the %s backend (port %u in use?)", g_transport->name(),
-               (unsigned)g_settings.local_port);
+      log_line("Net: could not host on the %s backend", g_transport->name());
       return false;
    }
-   log_line("Net: hosting on the %s backend (127.0.0.1 port %u)", g_transport->name(),
-            (unsigned)g_settings.local_port);
+   if (g_settings.backend == "local")
+      log_line("Net: hosting on the local backend (127.0.0.1 port %u)", (unsigned)g_settings.local_port);
+   else
+      log_line("Net: hosting on the %s backend", g_transport->name());
    return true;
 }
 
@@ -213,7 +227,7 @@ bool net_join(const std::string& address)
       log_line("Net: could not join \"%s\" on the %s backend", address.c_str(), g_transport->name());
       return false;
    }
-   log_line("Net: joined \"%s\" on the %s backend", address.c_str(), g_transport->name());
+   log_line("Net: joining \"%s\" on the %s backend", address.c_str(), g_transport->name());
    return true;
 }
 

@@ -36,6 +36,7 @@ uintptr_t g_exe_base = 0;
 static uintptr_t g_image_end = 0;
 static char g_break_hook[64] = {}; // [Debug] BreakHook in gct.ini
 static bool g_net_host_on_start = false; // [Debug] NetHostOnStart in gct.ini
+static char g_net_join_on_start[32] = {}; // [Debug] NetJoinOnStart in gct.ini
 
 static bool in_image(const void* p, size_t len)
 {
@@ -91,6 +92,9 @@ static void on_frame()
       if (g_net_host_on_start) {
          log_line("Debug: NetHostOnStart=1 in gct.ini, hosting now");
          net_host();
+      } else if (g_net_join_on_start[0]) {
+         log_line("Debug: NetJoinOnStart=%s in gct.ini, joining now", g_net_join_on_start);
+         net_join(g_net_join_on_start);
       }
    }
 
@@ -288,6 +292,8 @@ void hooks_install(uintptr_t exe_base, const char* ini_path)
 
    GetPrivateProfileStringA("Debug", "BreakHook", "", g_break_hook, sizeof(g_break_hook), ini_path);
    g_net_host_on_start = GetPrivateProfileIntA("Debug", "NetHostOnStart", 0, ini_path) != 0;
+   GetPrivateProfileStringA("Debug", "NetJoinOnStart", "", g_net_join_on_start, sizeof(g_net_join_on_start),
+                            ini_path);
 
    const NativeHook native[] = {
       {"LuaHelper::InitState", addr::LuaHelper_InitState, (void**)&o_InitState, (void*)h_InitState},

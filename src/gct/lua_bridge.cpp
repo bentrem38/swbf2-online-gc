@@ -150,6 +150,13 @@ static int __cdecl GCT_NetLeave(lua_State*)
    return 0;
 }
 
+// GCT_NetIsHost(): true while hosting.
+static int __cdecl GCT_NetIsHost(lua_State* L)
+{
+   lua::pushboolean(L, net_is_host() ? 1 : 0);
+   return 1;
+}
+
 // GCT_NetSend(peer, text): sends text to one peer. Returns true if queued.
 static int __cdecl GCT_NetSend(lua_State* L)
 {
@@ -215,6 +222,7 @@ void lua_bridge_on_new_state(lua_State* L)
    lua::set_global_function(L, "GCT_NetJoin", GCT_NetJoin);
    lua::set_global_function(L, "GCT_NetLeave", GCT_NetLeave);
    lua::set_global_function(L, "GCT_NetSend", GCT_NetSend);
+   lua::set_global_function(L, "GCT_NetIsHost", GCT_NetIsHost);
 
    ++g_env_count;
    g_scripts_pending = true;

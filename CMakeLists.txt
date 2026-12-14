@@ -52,6 +52,7 @@ add_library(gct SHARED
    src/gct/lua_bridge.cpp
    src/net/wire.cpp
    src/net/local_transport.cpp
+   src/net/steam_transport.cpp
    src/net/net.cpp
 )
 target_link_libraries(gct PRIVATE bcrypt detours ws2_32)
