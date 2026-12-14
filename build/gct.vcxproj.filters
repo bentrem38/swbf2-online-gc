@@ -16,6 +16,15 @@
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\gct\lua_bridge.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\wire.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\local_transport.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\net\net.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="C:\Users\bentr\swbf2-online-gc\CMakeLists.txt" />

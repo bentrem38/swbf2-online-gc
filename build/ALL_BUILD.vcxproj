@@ -182,6 +182,10 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
       <Project>{6CD3D04C-4835-3730-8249-C21ED5E73F06}</Project>
       <Name>gct</Name>
     </ProjectReference>
+    <ProjectReference Include="C:\Users\bentr\swbf2-online-gc\build\gct_peer.vcxproj">
+      <Project>{7DE6A0E3-B1B9-3DA7-90B9-80313CFB42E2}</Project>
+      <Name>gct_peer</Name>
+    </ProjectReference>
     <ProjectReference Include="C:\Users\bentr\swbf2-online-gc\build\proxy_loader.vcxproj">
       <Project>{53D3327F-1963-3B35-9E1A-B8F19003AEA6}</Project>
       <Name>proxy_loader</Name>

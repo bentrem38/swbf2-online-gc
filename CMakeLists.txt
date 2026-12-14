@@ -50,5 +50,16 @@ add_library(gct SHARED
    src/gct/exe_check.cpp
    src/gct/hooks.cpp
    src/gct/lua_bridge.cpp
+   src/net/wire.cpp
+   src/net/local_transport.cpp
+   src/net/net.cpp
 )
-target_link_libraries(gct PRIVATE bcrypt detours)
+target_link_libraries(gct PRIVATE bcrypt detours ws2_32)
+
+# --- gct_peer.exe: stand-in second player for the network tests ------------
+add_executable(gct_peer
+   tools/peer/gct_peer.cpp
+   src/net/wire.cpp
+   src/net/local_transport.cpp
+)
+target_link_libraries(gct_peer PRIVATE ws2_32)

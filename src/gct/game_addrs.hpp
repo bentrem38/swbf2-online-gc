@@ -65,9 +65,14 @@ constexpr uintptr_t lua_settable = 0x0069C3D0;   // (D, B)
 constexpr uintptr_t lua_pushlstring = 0x0069C000; // (D, B)
 constexpr uintptr_t lua_pushcclosure = 0x0069BF30; // (D, B)
 constexpr uintptr_t lua_tostring = 0x0069C5B0;   // returns no length on Steam (D, B)
+constexpr uintptr_t lua_pushnil = 0x0069C040;    // (D, B)
+constexpr uintptr_t lua_pushboolean = 0x0069BF10; // (D, B)
+constexpr uintptr_t lua_type = 0x0069C680;       // (D, B)
+constexpr uintptr_t lua_pcall = 0x0069BEB0;      // (D, B)
 constexpr uintptr_t lua_dobuffer = 0x0069B700;   // load + pcall, errors go to _ALERT (D lauxlib.cpp, B)
 
 constexpr int LUA_GLOBALSINDEX = -10001;
+constexpr int LUA_TFUNCTION = 6;
 
 // LuaHelper globals: the one lua_State the game uses, and whether it is open.
 constexpr uintptr_t LuaHelper_mState = 0x01E579A0;       // lua_State* (D LuaHelper.cpp, B g_lua_state_ptr)

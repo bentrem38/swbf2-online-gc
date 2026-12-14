@@ -11,6 +11,7 @@
 		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
 		<BuildDependency Project="detours.vcxproj"/>
 		<BuildDependency Project="gct.vcxproj"/>
+		<BuildDependency Project="gct_peer.vcxproj"/>
 		<BuildDependency Project="proxy_loader.vcxproj"/>
 		<Build Solution="Debug|*" Project="false"/>
 		<Build Solution="Release|*" Project="false"/>
@@ -24,6 +25,9 @@
 	<Project Path="gct.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="6cd3d04c-4835-3730-8249-c21ed5e73f06">
 		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
 		<BuildDependency Project="detours.vcxproj"/>
+	</Project>
+	<Project Path="gct_peer.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="7de6a0e3-b1b9-3da7-90b9-80313cfb42e2">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
 	</Project>
 	<Project Path="proxy_loader.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="53d3327f-1963-3b35-9e1a-b8f19003aea6">
 		<BuildDependency Project="ZERO_CHECK.vcxproj"/>

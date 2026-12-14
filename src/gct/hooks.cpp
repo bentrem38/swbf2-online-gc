@@ -30,10 +30,12 @@
 #include "game_addrs.hpp"
 #include "log.hpp"
 #include "lua_bridge.hpp"
+#include "../net/net.hpp"
 
 uintptr_t g_exe_base = 0;
 static uintptr_t g_image_end = 0;
 static char g_break_hook[64] = {}; // [Debug] BreakHook in gct.ini
+static bool g_net_host_on_start = false; // [Debug] NetHostOnStart in gct.ini
 
 static bool in_image(const void* p, size_t len)
 {
@@ -86,7 +88,13 @@ static void on_frame()
       first = false;
       log_line("Hook fired: GameState::Update (first frame, main thread %lu)", GetCurrentThreadId());
       log_line("BF2GameExt loaded now: %s", GetModuleHandleA("BF2GameExt.dll") ? "yes" : "no");
+      if (g_net_host_on_start) {
+         log_line("Debug: NetHostOnStart=1 in gct.ini, hosting now");
+         net_host();
+      }
    }
+
+   net_update();
 
    const unsigned state = *game_ptr<const unsigned*>(addr::GameState_mCurrentStateHash);
    if (state != last_state) {
@@ -279,6 +287,7 @@ void hooks_install(uintptr_t exe_base, const char* ini_path)
    g_image_end = exe_base + nt->OptionalHeader.SizeOfImage;
 
    GetPrivateProfileStringA("Debug", "BreakHook", "", g_break_hook, sizeof(g_break_hook), ini_path);
+   g_net_host_on_start = GetPrivateProfileIntA("Debug", "NetHostOnStart", 0, ini_path) != 0;
 
    const NativeHook native[] = {
       {"LuaHelper::InitState", addr::LuaHelper_InitState, (void**)&o_InitState, (void*)h_InitState},
