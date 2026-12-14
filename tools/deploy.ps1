@@ -27,4 +27,8 @@ New-Item -ItemType Directory -Force -Path $gct | Out-Null
 Copy-Item (Join-Path $build "dsound.dll") $GameData -Force
 Copy-Item (Join-Path $build "gct.dll") $gct -Force
 
+$scripts = Join-Path $gct "scripts"
+New-Item -ItemType Directory -Force -Path $scripts | Out-Null
+Copy-Item (Join-Path $root "scripts\*.lua") $scripts -Force
+
 Write-Host "Deployed $Config build to $GameData"

@@ -12,6 +12,7 @@
 
 #include "exe_check.hpp"
 #include "hooks.hpp"
+#include "lua_bridge.hpp"
 #include "log.hpp"
 #include "version.hpp"
 
@@ -104,6 +105,7 @@ extern "C" __declspec(dllexport) BOOL __cdecl GCT_Init(uintptr_t exe_base, const
    }
    if (g_enabled) {
       log_line("Executable recognized. Mod enabled.");
+      lua_bridge_init(gct_dir, ini_path);
       hooks_install(exe_base, ini_path);
    } else {
       log_line("Executable not recognized. Mod disabled; the game runs normally.");

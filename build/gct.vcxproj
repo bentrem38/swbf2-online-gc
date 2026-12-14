@@ -369,6 +369,7 @@ if %errorlevel% neq 0 goto :VCEnd</Command>
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\gct\log.cpp" />
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\gct\exe_check.cpp" />
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\gct\hooks.cpp" />
+    <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\gct\lua_bridge.cpp" />
   </ItemGroup>
   <ItemGroup />
   <ItemGroup>

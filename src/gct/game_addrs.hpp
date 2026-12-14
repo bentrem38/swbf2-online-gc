@@ -4,7 +4,9 @@
 //
 // All values are unrelocated: they assume the .exe sits at 0x400000, the way
 // swbf2decomp and BF2GameExt list them. Windows loads the .exe elsewhere
-// (gct.log shows the real base), so always go through game_ptr() in hooks.cpp.
+// (gct.log shows the real base), so always go through game_ptr() below.
+//
+// game_ptr() turns one of these into a usable pointer.
 //
 // These are only valid for the exact .exe that exe_check.cpp recognizes. The
 // mod turns itself off for any other .exe, so no pattern scan is needed; every
@@ -52,6 +54,25 @@ constexpr uintptr_t ScriptCB_BeginLobby = 0x00591F30;           // host a multip
 constexpr uintptr_t ScriptCB_LaunchLobby = 0x00592860;          // host starts the match (D)
 constexpr uintptr_t ScriptCB_BeginJoinSpecial = 0x00594E00;     // join a game by session ID (D)
 
+// ---- Lua 5.0.2 API inside the .exe (all __cdecl, as BF2GameExt calls them) ---
+// Numbers are float in this build (LUA_NUMBER), so pass IDs as strings.
+
+constexpr uintptr_t lua_gettop = 0x0069BBA0;     // (D lapi.cpp, B)
+constexpr uintptr_t lua_settop = 0x0069C400;     // (D, B)
+constexpr uintptr_t lua_insert = 0x0069BC00;     // (D, B)
+constexpr uintptr_t lua_gettable = 0x0069BB60;   // (D, B)
+constexpr uintptr_t lua_settable = 0x0069C3D0;   // (D, B)
+constexpr uintptr_t lua_pushlstring = 0x0069C000; // (D, B)
+constexpr uintptr_t lua_pushcclosure = 0x0069BF30; // (D, B)
+constexpr uintptr_t lua_tostring = 0x0069C5B0;   // returns no length on Steam (D, B)
+constexpr uintptr_t lua_dobuffer = 0x0069B700;   // load + pcall, errors go to _ALERT (D lauxlib.cpp, B)
+
+constexpr int LUA_GLOBALSINDEX = -10001;
+
+// LuaHelper globals: the one lua_State the game uses, and whether it is open.
+constexpr uintptr_t LuaHelper_mState = 0x01E579A0;       // lua_State* (D LuaHelper.cpp, B g_lua_state_ptr)
+constexpr uintptr_t LuaHelper_mbInitialized = 0x01E5794B; // bool (D LuaHelper.cpp)
+
 // ---- Globals read every frame (read only) -----------------------------------
 
 constexpr uintptr_t GameState_mCurrentStateHash = 0x01E563B8; // unsigned int (D GameState.cpp)
@@ -61,3 +82,12 @@ constexpr unsigned kStateHashMission = 0x8FF60339; // "mission"
 constexpr unsigned kStateHashShell = 0x11E1FC01;   // "shell"
 
 } // namespace addr
+
+// Where Windows actually loaded the .exe. Set once in hooks_install.
+extern uintptr_t g_exe_base;
+
+template <class T>
+inline T game_ptr(uintptr_t unrelocated)
+{
+   return (T)(unrelocated - addr::kUnrelocatedBase + g_exe_base);
+}

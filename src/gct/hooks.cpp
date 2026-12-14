@@ -29,19 +29,11 @@
 #include "exe_check.hpp"
 #include "game_addrs.hpp"
 #include "log.hpp"
+#include "lua_bridge.hpp"
 
-struct lua_State;
-using lua_CFunction = int(__cdecl*)(lua_State*);
-
-static uintptr_t g_exe_base = 0;
+uintptr_t g_exe_base = 0;
 static uintptr_t g_image_end = 0;
 static char g_break_hook[64] = {}; // [Debug] BreakHook in gct.ini
-
-template <class T>
-static T game_ptr(uintptr_t unrelocated)
-{
-   return (T)(unrelocated - addr::kUnrelocatedBase + g_exe_base);
-}
 
 static bool in_image(const void* p, size_t len)
 {
@@ -64,14 +56,15 @@ using Update_t = bool(__cdecl*)();
 static InitState_t o_InitState = nullptr;
 static Update_t o_Update = nullptr;
 
-static unsigned g_init_state_count = 0;
-
+// InitState returns early when the Lua state is already open, so it is a new
+// Lua environment only when mbInitialized goes from false to true.
 static void __cdecl h_InitState()
 {
+   bool* initialized = game_ptr<bool*>(addr::LuaHelper_mbInitialized);
+   const bool was_open = *initialized;
    o_InitState();
-   ++g_init_state_count;
-   log_line("Hook fired: LuaHelper::InitState (#%u, thread %lu)", g_init_state_count,
-            GetCurrentThreadId());
+   if (!was_open && *initialized)
+      lua_bridge_on_new_state(*game_ptr<lua_State**>(addr::LuaHelper_mState));
 }
 
 static const char* state_name(unsigned hash)
@@ -106,6 +99,8 @@ static void on_frame()
       last_metagame = metagame;
       log_line("Galactic Conquest rules: %s", metagame ? "on" : "off");
    }
+
+   lua_bridge_on_frame(state, *game_ptr<lua_State**>(addr::LuaHelper_mState));
 }
 
 static bool __cdecl h_Update()

@@ -49,5 +49,6 @@ add_library(gct SHARED
    src/gct/log.cpp
    src/gct/exe_check.cpp
    src/gct/hooks.cpp
+   src/gct/lua_bridge.cpp
 )
 target_link_libraries(gct PRIVATE bcrypt detours)
