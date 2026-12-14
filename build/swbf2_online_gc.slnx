@@ -9,6 +9,7 @@
 	</Configurations>
 	<Project Path="ALL_BUILD.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="2067e8c3-5cd7-38af-950f-d31ac090a9f9" DefaultStartup="true">
 		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="detours.vcxproj"/>
 		<BuildDependency Project="gct.vcxproj"/>
 		<BuildDependency Project="proxy_loader.vcxproj"/>
 		<Build Solution="Debug|*" Project="false"/>
@@ -17,8 +18,12 @@
 		<Build Solution="RelWithDebInfo|*" Project="false"/>
 	</Project>
 	<Project Path="ZERO_CHECK.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="3e277d07-8cc8-3c1d-af40-c58b4ff42818"/>
+	<Project Path="detours.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="828263b7-7b18-3932-a611-8794cb39eb52">
+		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+	</Project>
 	<Project Path="gct.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="6cd3d04c-4835-3730-8249-c21ed5e73f06">
 		<BuildDependency Project="ZERO_CHECK.vcxproj"/>
+		<BuildDependency Project="detours.vcxproj"/>
 	</Project>
 	<Project Path="proxy_loader.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="53d3327f-1963-3b35-9e1a-b8f19003aea6">
 		<BuildDependency Project="ZERO_CHECK.vcxproj"/>

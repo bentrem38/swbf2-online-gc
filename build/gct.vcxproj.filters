@@ -10,6 +10,9 @@
     <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\gct\exe_check.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="C:\Users\bentr\swbf2-online-gc\src\gct\hooks.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <CustomBuild Include="C:\Users\bentr\swbf2-online-gc\CMakeLists.txt" />

@@ -4,12 +4,14 @@
 // before the game's code is runnable. Rules for anything added here:
 //   - never call game functions (they fault on Steam at this point)
 //   - never wait on another thread
-//   - only set things up; real work starts from the first hook (Phase 2)
+//   - only set things up (read files, install hooks); real work runs from the
+//     hooks in hooks.cpp, on the game's main thread
 
 #include <windows.h>
 #include <cstdio>
 
 #include "exe_check.hpp"
+#include "hooks.hpp"
 #include "log.hpp"
 #include "version.hpp"
 
@@ -47,7 +49,7 @@ static void log_other_mods(const char* game_dir)
    }
 
    // BF2GameExt may load before or after us, depending on the import order.
-   // Phase 2 checks again once the game is running.
+   // The first-frame hook checks again once the game is running.
    log_line("BF2GameExt loaded at this moment: %s", GetModuleHandleA("BF2GameExt.dll") ? "yes" : "no");
 }
 
@@ -102,12 +104,14 @@ extern "C" __declspec(dllexport) BOOL __cdecl GCT_Init(uintptr_t exe_base, const
    }
    if (g_enabled) {
       log_line("Executable recognized. Mod enabled.");
+      hooks_install(exe_base, ini_path);
    } else {
       log_line("Executable not recognized. Mod disabled; the game runs normally.");
       // A message box cannot be shown under the loader lock, so use a thread.
       HANDLE t = CreateThread(nullptr, 0, show_unknown_exe_message, nullptr, 0, nullptr);
       if (t) CloseHandle(t);
    }
+   exe_release_file();
    return TRUE;
 }
 

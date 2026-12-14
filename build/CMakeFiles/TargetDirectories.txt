@@ -1,3 +1,4 @@
+C:/Users/bentr/swbf2-online-gc/build/CMakeFiles/detours.dir
 C:/Users/bentr/swbf2-online-gc/build/CMakeFiles/proxy_loader.dir
 C:/Users/bentr/swbf2-online-gc/build/CMakeFiles/gct.dir
 C:/Users/bentr/swbf2-online-gc/build/CMakeFiles/ALL_BUILD.dir
