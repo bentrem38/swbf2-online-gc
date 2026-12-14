@@ -90,6 +90,8 @@ using GetSteamID_t = uint64_t(__cdecl*)(intptr_t);
 using GetFriendCount_t = int(__cdecl*)(intptr_t, int flags);
 using GetFriendByIndex_t = uint64_t(__cdecl*)(intptr_t, int index, int flags);
 using GetFriendGamePlayed_t = bool(__cdecl*)(intptr_t, uint64_t user, FriendGameInfo_t* info);
+using GetFriendPersonaName_t = const char*(__cdecl*)(intptr_t, uint64_t user);
+using GetPersonaName_t = const char*(__cdecl*)(intptr_t);
 
 struct Api {
    bool loaded = false;
@@ -116,6 +118,8 @@ struct Api {
    GetFriendCount_t GetFriendCount;
    GetFriendByIndex_t GetFriendByIndex;
    GetFriendGamePlayed_t GetFriendGamePlayed;
+   GetFriendPersonaName_t GetFriendPersonaName;
+   GetPersonaName_t GetPersonaName;
 };
 
 static Api g_api;
@@ -176,7 +180,9 @@ static bool load()
         get(dll, "SteamAPI_ISteamUser_GetSteamID", a.GetSteamID) &&
         get(dll, "SteamAPI_ISteamFriends_GetFriendCount", a.GetFriendCount) &&
         get(dll, "SteamAPI_ISteamFriends_GetFriendByIndex", a.GetFriendByIndex) &&
-        get(dll, "SteamAPI_ISteamFriends_GetFriendGamePlayed", a.GetFriendGamePlayed);
+        get(dll, "SteamAPI_ISteamFriends_GetFriendGamePlayed", a.GetFriendGamePlayed) &&
+        get(dll, "SteamAPI_ISteamFriends_GetFriendPersonaName", a.GetFriendPersonaName) &&
+        get(dll, "SteamAPI_ISteamFriends_GetPersonaName", a.GetPersonaName);
    if (!ok) return false;
 
    const intptr_t client = (intptr_t)SteamClient();
@@ -219,6 +225,19 @@ SteamTransport::SteamTransport(int max_players) : max_players_(max_players) {}
 SteamTransport::~SteamTransport()
 {
    leave_lobby();
+}
+
+PeerId SteamTransport::self_id() const
+{
+   return g_api.loaded ? g_api.GetSteamID(g_api.user) : 0;
+}
+
+std::string SteamTransport::peer_name(PeerId peer) const
+{
+   if (!g_api.loaded) return {};
+   const char* n = peer == self_id() ? g_api.GetPersonaName(g_api.friends)
+                                     : g_api.GetFriendPersonaName(g_api.friends, peer);
+   return n ? n : "";
 }
 
 bool SteamTransport::available()

@@ -48,4 +48,10 @@ public:
 
    virtual bool is_host() const = 0;
    virtual bool active() const = 0;
+
+   // This player's own ID, comparable with peer IDs on other machines.
+   virtual PeerId self_id() const { return 0; }
+   // A display name for a peer, or for yourself with self_id(). Not cleaned
+   // up: callers must sanitize it before showing it.
+   virtual std::string peer_name(PeerId peer) const { return "Player " + std::to_string(peer); }
 };

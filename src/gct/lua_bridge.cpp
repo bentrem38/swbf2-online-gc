@@ -164,6 +164,7 @@ void lua_bridge_on_new_state(lua_State* L)
    lua::set_global_function(L, "GCT_NetLeave", GCT_NetLeave);
    lua::set_global_function(L, "GCT_NetSend", GCT_NetSend);
    lua::set_global_function(L, "GCT_NetIsHost", GCT_NetIsHost);
+   gc_sync_register(L);
 
    ++g_env_count;
    g_scripts_pending = true;

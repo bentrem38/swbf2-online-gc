@@ -85,7 +85,11 @@ inline void resolve()
 inline const char* tolstring(lua_State* L, int idx, size_t* len)
 {
    const char* s = tostring(L, idx);
+#ifdef GCT_LUA_TEST
+   *len = s ? strlen(s) : 0; // the desktop test build's Lua has a different string header
+#else
    *len = s ? *(const size_t*)(s - 4) : 0;
+#endif
    return s;
 }
 

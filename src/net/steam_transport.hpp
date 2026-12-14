@@ -42,6 +42,8 @@ public:
    void poll(std::vector<TransportEvent>& out) override;
    bool is_host() const override { return state_ == State::Creating || state_ == State::Hosting; }
    bool active() const override { return state_ != State::Idle; }
+   PeerId self_id() const override;
+   std::string peer_name(PeerId peer) const override;
 
    // False if steam_api.dll or one of its functions could not be found.
    static bool available();

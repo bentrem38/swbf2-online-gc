@@ -73,6 +73,7 @@ std::vector<uint8_t> g_host_snapshot; // host: the latest galaxy
 uint64_t g_host_snapshot_checksum = 0;
 uint32_t g_host_snapshot_id = 0;
 SnapshotHandler g_snapshot_handler = nullptr;
+ControlHandler g_control_handler = nullptr;
 
 
 
@@ -197,6 +198,11 @@ void handle_message(PeerId id, Peer& p, const std::vector<uint8_t>& data)
    case wire::Type::Bye:
       log_line("Net: peer %llu is leaving", (unsigned long long)id);
       kick_peer(id, p, "left");
+      break;
+
+   case wire::Type::Control:
+      if (g_control_handler)
+         g_control_handler(id, std::vector<uint8_t>(m.control.begin(), m.control.end()));
       break;
 
    case wire::Type::Snapshot: {
@@ -368,6 +374,44 @@ void net_set_host_snapshot(const std::vector<uint8_t>& bytes, uint64_t checksum)
 void net_set_snapshot_handler(SnapshotHandler handler)
 {
    g_snapshot_handler = handler;
+}
+
+bool net_send_control(PeerId id, const std::vector<uint8_t>& value)
+{
+   Peer* p = find_peer(id);
+   if (!p || !p->hello_done || p->kicked || value.empty() || value.size() > wire::kMaxControl) return false;
+   return send_raw(id, wire::make_control(++p->out_seq, g_session, value));
+}
+
+int net_broadcast_control(const std::vector<uint8_t>& value)
+{
+   if (!g_transport || !g_transport->is_host()) return 0;
+   int sent = 0;
+   for (auto& [id, p] : g_peers)
+      if (net_send_control(id, value)) ++sent;
+   return sent;
+}
+
+void net_set_control_handler(ControlHandler handler)
+{
+   g_control_handler = handler;
+}
+
+PeerId net_self_id()
+{
+   return g_transport ? g_transport->self_id() : 0;
+}
+
+std::string net_display_name(PeerId peer)
+{
+   std::string raw = g_transport ? g_transport->peer_name(peer) : std::string();
+   std::string out;
+   for (unsigned char c : raw) {
+      if (out.size() >= 20) break;
+      out += (c >= 0x20 && c <= 0x7E) ? (char)c : '?';
+   }
+   while (!out.empty() && out.back() == ' ') out.pop_back();
+   return out.empty() ? "Player" : out;
 }
 
 bool net_pop_event(NetEvent& out)

@@ -35,6 +35,7 @@ constexpr size_t kMaxVersionText = 32;
 constexpr size_t kMaxText = 4096;
 constexpr size_t kMaxSnapshotChunk = 30000;
 constexpr size_t kMaxSnapshot = 1 << 20; // a whole galaxy, all chunks together
+constexpr size_t kMaxControl = 8192;     // one turn or action message
 
 enum class Type : uint8_t {
    Hello = 1,   // first message both ways: protocol and mod version
@@ -44,6 +45,7 @@ enum class Type : uint8_t {
    Text = 5,    // text for Lua (Phase 4 tests; chat comes in Phase 11)
    Bye = 6,     // leaving on purpose
    Snapshot = 7, // host to players: one chunk of the whole galaxy state
+   Control = 8,  // turn state, action requests and results (a gc::Value)
 };
 
 const char* type_name(uint8_t type);
@@ -86,6 +88,7 @@ struct Message {
    uint32_t snap_offset = 0;  // where this chunk goes
    uint64_t snap_checksum = 0; // gc::checksum of the whole snapshot
    std::string snap_chunk;
+   std::string control; // Control: encoded gc::Value, checked by gc_sync
 };
 
 // Decodes one whole message (header + payload). Anything malformed returns
@@ -99,6 +102,7 @@ std::vector<uint8_t> make_pong(uint32_t seq, uint32_t session, uint32_t id, uint
 std::vector<uint8_t> make_test_seq(uint32_t seq, uint32_t session, uint32_t n);
 std::vector<uint8_t> make_text(uint32_t seq, uint32_t session, const std::string& text);
 std::vector<uint8_t> make_bye(uint32_t seq, uint32_t session);
+std::vector<uint8_t> make_control(uint32_t seq, uint32_t session, const std::vector<uint8_t>& value);
 std::vector<uint8_t> make_snapshot(uint32_t seq, uint32_t session, uint32_t id, uint32_t total, uint32_t offset,
                                    uint64_t checksum, const uint8_t* chunk, size_t chunk_size);
 

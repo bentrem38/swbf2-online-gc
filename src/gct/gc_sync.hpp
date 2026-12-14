@@ -23,3 +23,8 @@ void gc_sync_on_save_metagame(lua_State* L);
 // 5b: a player applies the host's galaxy once they are in the shell. Called
 // every frame from the frame hook when the Lua environment is ready.
 void gc_sync_on_frame(unsigned state_hash, lua_State* L);
+
+// 5c: registers the Lua functions for turns and actions in a new Lua
+// environment: GCT_GcSend, GCT_KeepSet, GCT_KeepGet, GCT_NetSelf, GCT_NetName.
+// Control messages reach Lua as gct_on_gc_message(from, msg) in the shell.
+void gc_sync_register(lua_State* L);

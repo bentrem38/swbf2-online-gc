@@ -1,10 +1,16 @@
 #include "gc_sync.hpp"
 
 #include <cstdio>
+#include <cstdlib>
+#include <chrono>
+#include <deque>
+#include <map>
+#include <string>
 #include <vector>
 
 #include "../gc/value.hpp"
 #include "../net/net.hpp"
+#include "../net/wire.hpp"
 #include "log.hpp"
 #include "lua_api.hpp"
 
@@ -17,6 +23,17 @@ struct ReadStats {
 };
 
 const gc::Limits kLimits;
+
+// Turn and action messages are small: tighter limits than a whole galaxy.
+gc::Limits control_limits()
+{
+   gc::Limits l;
+   l.max_depth = 6;
+   l.max_items = 1024;
+   l.max_string = 256;
+   l.max_bytes = wire::kMaxControl;
+   return l;
+}
 
 // Copies the Lua value at stack index `idx` (absolute) into `out`. Values
 // that are not data (functions, userdata, threads) are skipped and counted.
@@ -126,11 +143,277 @@ void on_snapshot(PeerId host, const std::vector<uint8_t>& bytes, uint64_t checks
    g_has_pending = true; // applied on the next frame in the shell
 }
 
+// ---- Control messages (5c) ---------------------------------------------------
+
+struct ControlMsg {
+   PeerId from;
+   gc::Value value;
+};
+std::deque<ControlMsg> g_control;
+constexpr size_t kMaxControlQueue = 256;
+
+void on_control(PeerId from, const std::vector<uint8_t>& bytes)
+{
+   gc::Value v;
+   if (!gc::decode(bytes.data(), bytes.size(), v, control_limits()) || v.kind != gc::Value::Kind::Table) {
+      log_line("GC: dropped a control message from %llu: not valid data", (unsigned long long)from);
+      return;
+   }
+   if (g_control.size() >= kMaxControlQueue) {
+      log_line("GC: control queue full, dropping the oldest message");
+      g_control.pop_front();
+   }
+   g_control.push_back({from, std::move(v)});
+}
+
+// Values Lua keeps across shell restarts (each battle and each galaxy load
+// restarts the shell and wipes its Lua state). Data only, like messages.
+std::map<std::string, gc::Value> g_keep;
+constexpr size_t kMaxKeep = 32;
+
+bool parse_peer(const char* s, PeerId& out)
+{
+   if (!s || !*s) return false;
+   for (const char* c = s; *c; c++)
+      if (*c < '0' || *c > '9') return false;
+   out = strtoull(s, nullptr, 10);
+   return true;
+}
+
+// Reads the Lua value at idx into an encoded control message.
+bool encode_arg(lua_State* L, int idx, std::vector<uint8_t>& out)
+{
+   gc::Value v;
+   ReadStats st;
+   if (lua::type(L, idx) != addr::LUA_TTABLE || !read_lua(L, idx, v, 0, st)) return false;
+   return gc::encode(v, out, control_limits());
+}
+
+// GCT_GcSend(target, msg): target is a peer ID string, or "all" (host only).
+int __cdecl GCT_GcSend(lua_State* L)
+{
+   const char* target = lua::tostring(L, 1);
+   std::vector<uint8_t> bytes;
+   bool ok = false;
+   if (target && encode_arg(L, 2, bytes)) {
+      PeerId peer = 0;
+      if (strcmp(target, "all") == 0)
+         ok = net_broadcast_control(bytes) >= 0;
+      else if (parse_peer(target, peer))
+         ok = net_send_control(peer, bytes);
+   }
+   lua::pushboolean(L, ok ? 1 : 0);
+   return 1;
+}
+
+// GCT_KeepSet(name, value): remembers a data value for the rest of the session.
+int __cdecl GCT_KeepSet(lua_State* L)
+{
+   size_t len = 0;
+   const char* name = lua::type(L, 1) == addr::LUA_TSTRING ? lua::tolstring(L, 1, &len) : nullptr;
+   if (!name || len == 0 || len > 32) return 0;
+   gc::Value v;
+   ReadStats st;
+   if (!read_lua(L, 2, v, 0, st)) return 0;
+   std::vector<uint8_t> check;
+   if (!gc::encode(v, check, control_limits())) return 0;
+   if (g_keep.size() >= kMaxKeep && !g_keep.count(name)) return 0;
+   g_keep[std::string(name, len)] = std::move(v);
+   return 0;
+}
+
+// GCT_KeepGet(name): the value stored with GCT_KeepSet, or nil.
+int __cdecl GCT_KeepGet(lua_State* L)
+{
+   size_t len = 0;
+   const char* name = lua::type(L, 1) == addr::LUA_TSTRING ? lua::tolstring(L, 1, &len) : nullptr;
+   auto it = name ? g_keep.find(std::string(name, len)) : g_keep.end();
+   if (it == g_keep.end() || !push_lua(L, it->second, 0)) lua::pushnil(L);
+   return 1;
+}
+
+// GCT_NetSelf(): this player's ID as a string.
+int __cdecl GCT_NetSelf(lua_State* L)
+{
+   const std::string id = std::to_string(net_self_id());
+   lua::pushstring(L, id.c_str());
+   return 1;
+}
+
+// GCT_NetName(id): a display name safe to show on screen.
+int __cdecl GCT_NetName(lua_State* L)
+{
+   PeerId peer = 0;
+   const std::string name = parse_peer(lua::tostring(L, 1), peer) ? net_display_name(peer) : "Player";
+   lua::pushstring(L, name.c_str());
+   return 1;
+}
+
+// ---- Live galaxy deltas (5d) -------------------------------------------------
+// The host's Lua hands over the shared galaxy values ~10 times a second. Only
+// values whose encoding changed are sent, so nothing goes out while nothing
+// happens. Players apply them in place and compare checksums.
+
+constexpr int kStateValues = 26;
+std::vector<uint8_t> g_last_sent[kStateValues + 1]; // encoding of each value as last sent
+uint32_t g_delta_seq = 0;
+
+// The value at index i of a {[1]=..., n=26} table, or nil.
+const gc::Value* tuple_at(const gc::Value& t, int i)
+{
+   for (const gc::Entry& e : t.entries)
+      if (e.key.kind == gc::Value::Kind::Number && e.key.number == (float)i) return &e.value;
+   return nullptr;
+}
+
+bool encode_tuple(const gc::Value& t, std::vector<uint8_t> (&parts)[kStateValues + 1], uint64_t& sum)
+{
+   std::vector<uint8_t> all;
+   for (int i = 1; i <= kStateValues; i++) {
+      const gc::Value* v = tuple_at(t, i);
+      if (!gc::encode(v ? *v : gc::Value::nil(), parts[i], kLimits)) return false;
+      all.insert(all.end(), parts[i].begin(), parts[i].end());
+   }
+   sum = gc::checksum(all.data(), all.size());
+   return true;
+}
+
+std::string hex64(uint64_t v)
+{
+   char buf[17];
+   snprintf(buf, sizeof(buf), "%016llx", (unsigned long long)v);
+   return buf;
+}
+
+bool read_tuple(lua_State* L, int idx, gc::Value& out)
+{
+   ReadStats st;
+   return lua::type(L, idx) == addr::LUA_TTABLE && read_lua(L, idx, out, 0, st);
+}
+
+// GCT_GcChecksum(state): checksum of the 26 shared values, as a hex string.
+int __cdecl GCT_GcChecksum(lua_State* L)
+{
+   gc::Value t;
+   std::vector<uint8_t> parts[kStateValues + 1];
+   uint64_t sum = 0;
+   if (!read_tuple(L, 1, t) || !encode_tuple(t, parts, sum)) {
+      lua::pushnil(L);
+      return 1;
+   }
+   lua::pushstring(L, hex64(sum).c_str());
+   return 1;
+}
+
+// GCT_GcSyncState(state): host only. Sends the values that changed since the
+// last call to every player. Returns the number of values sent.
+int __cdecl GCT_GcSyncState(lua_State* L)
+{
+   gc::Value t;
+   std::vector<uint8_t> parts[kStateValues + 1];
+   uint64_t sum = 0;
+   int changed = 0;
+   if (net_is_host() && read_tuple(L, 1, t) && encode_tuple(t, parts, sum)) {
+      gc::Value values = gc::Value::table();
+      gc::Value cleared = gc::Value::table(); // values that became nil (a table cannot hold nil)
+      for (int i = 1; i <= kStateValues; i++) {
+         if (parts[i] == g_last_sent[i]) continue;
+         const gc::Value* v = tuple_at(t, i);
+         if (v && v->kind != gc::Value::Kind::Nil)
+            values.entries.push_back(gc::Entry{gc::Value::num((float)i), *v});
+         else
+            cleared.entries.push_back(gc::Entry{gc::Value::num((float)i), gc::Value::boolean(true)});
+         ++changed;
+      }
+      if (changed) {
+         gc::Value msg = gc::Value::table();
+         msg.entries.push_back(gc::Entry{gc::Value::string("kind"), gc::Value::string("delta")});
+         msg.entries.push_back(gc::Entry{gc::Value::string("seq"), gc::Value::num((float)++g_delta_seq)});
+         msg.entries.push_back(gc::Entry{gc::Value::string("sum"), gc::Value::string(hex64(sum))});
+         msg.entries.push_back(gc::Entry{gc::Value::string("values"), std::move(values)});
+         msg.entries.push_back(gc::Entry{gc::Value::string("cleared"), std::move(cleared)});
+         std::vector<uint8_t> bytes;
+         if (gc::encode(msg, bytes, control_limits())) {
+            net_broadcast_control(bytes);
+            for (int i = 1; i <= kStateValues; i++) g_last_sent[i] = parts[i];
+            log_line("GC: delta %u sent: %d value(s) changed, checksum %s", g_delta_seq, changed, hex64(sum).c_str());
+         } else {
+            log_line("GC: a delta was too large to send; players will resync");
+            changed = 0;
+         }
+      }
+   }
+   lua::pushnumber(L, (float)changed);
+   return 1;
+}
+
+uint64_t g_next_tick_us = 0;
+
+uint64_t now_us()
+{
+   using namespace std::chrono;
+   return (uint64_t)duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+// Calls Lua's gct_on_frame() about 10 times a second, if it is defined.
+void tick_lua(lua_State* L)
+{
+   const uint64_t t = now_us();
+   if (t < g_next_tick_us) return;
+   g_next_tick_us = t + 100 * 1000;
+   const int top = lua::gettop(L);
+   lua::pushstring(L, "gct_on_frame");
+   lua::gettable(L, addr::LUA_GLOBALSINDEX);
+   if (lua::type(L, -1) == addr::LUA_TFUNCTION && lua::pcall(L, 0, 0, 0) != 0) {
+      const char* msg = lua::tostring(L, -1);
+      log_line("Lua error in gct_on_frame (the game keeps running): %s", msg ? msg : "(no message)");
+   }
+   lua::settop(L, top);
+}
+
+void deliver_control(lua_State* L)
+{
+   for (int i = 0; i < 32 && !g_control.empty(); i++) {
+      const int top = lua::gettop(L);
+      lua::pushstring(L, "gct_on_gc_message");
+      lua::gettable(L, addr::LUA_GLOBALSINDEX);
+      if (lua::type(L, -1) != addr::LUA_TFUNCTION) {
+         lua::settop(L, top);
+         return;
+      }
+      ControlMsg m = std::move(g_control.front());
+      g_control.pop_front();
+      const std::string from = std::to_string(m.from);
+      lua::pushstring(L, from.c_str());
+      if (!push_lua(L, m.value, 0)) {
+         lua::settop(L, top);
+         continue;
+      }
+      if (lua::pcall(L, 2, 0, 0) != 0) {
+         const char* msg = lua::tostring(L, -1);
+         log_line("Lua error in gct_on_gc_message (the game keeps running): %s", msg ? msg : "(no message)");
+      }
+      lua::settop(L, top);
+   }
+}
+
 } // namespace
 
 void gc_sync_init()
 {
    net_set_snapshot_handler(on_snapshot);
+   net_set_control_handler(on_control);
+}
+
+void gc_sync_register(lua_State* L)
+{
+   lua::set_global_function(L, "GCT_GcSend", GCT_GcSend);
+   lua::set_global_function(L, "GCT_KeepSet", GCT_KeepSet);
+   lua::set_global_function(L, "GCT_KeepGet", GCT_KeepGet);
+   lua::set_global_function(L, "GCT_NetSelf", GCT_NetSelf);
+   lua::set_global_function(L, "GCT_NetName", GCT_NetName);
+   lua::set_global_function(L, "GCT_GcChecksum", GCT_GcChecksum);
+   lua::set_global_function(L, "GCT_GcSyncState", GCT_GcSyncState);
 }
 
 void gc_sync_on_save_metagame(lua_State* L)
@@ -160,7 +443,14 @@ void gc_sync_on_save_metagame(lua_State* L)
 
 void gc_sync_on_frame(unsigned state_hash, lua_State* L)
 {
-   if (!g_has_pending || state_hash != addr::kStateHashShell) return;
+   if (state_hash != addr::kStateHashShell) return;
+   // A waiting galaxy goes first: messages sent after it belong to the shell
+   // that opens once it is loaded, so they wait until then.
+   if (!g_has_pending) {
+      deliver_control(L);
+      tick_lua(L);
+      return;
+   }
 
    const int top = lua::gettop(L);
    lua::pushstring(L, "gct_apply_galaxy");

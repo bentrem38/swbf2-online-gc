@@ -52,3 +52,18 @@ void net_set_host_snapshot(const std::vector<uint8_t>& bytes, uint64_t checksum)
 // checksum matches. The bytes still have to be decoded and checked.
 using SnapshotHandler = void (*)(PeerId host, const std::vector<uint8_t>& bytes, uint64_t checksum);
 void net_set_snapshot_handler(SnapshotHandler handler);
+
+// ---- Control messages (Phase 5c) ------------------------------------------------
+// Small encoded gc::Values: turn state from the host, action requests from
+// players. Players only accept them from the host; the host only from joined
+// players. Contents are checked by the receiver (gc_sync and Lua).
+
+bool net_send_control(PeerId peer, const std::vector<uint8_t>& value);
+int net_broadcast_control(const std::vector<uint8_t>& value); // host: to every joined player
+using ControlHandler = void (*)(PeerId from, const std::vector<uint8_t>& value);
+void net_set_control_handler(ControlHandler handler);
+
+// This player's ID, and a display name (made safe to show: printable ASCII,
+// at most 20 characters).
+PeerId net_self_id();
+std::string net_display_name(PeerId peer);
