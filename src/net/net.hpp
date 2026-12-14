@@ -8,6 +8,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "transport.hpp"
 
@@ -39,3 +40,15 @@ bool net_send_text(PeerId peer, const std::string& text);
 
 // Next event for Lua, oldest first. False when there are none.
 bool net_pop_event(NetEvent& out);
+
+// ---- Galaxy snapshots (Phase 5) ------------------------------------------------
+// The host's whole Galactic Conquest state, as bytes (see gc/value.hpp).
+
+// Host: remember this snapshot and send it to every player now, and to each
+// player who joins later.
+void net_set_host_snapshot(const std::vector<uint8_t>& bytes, uint64_t checksum);
+
+// Player: called once a whole snapshot from the host has arrived and its
+// checksum matches. The bytes still have to be decoded and checked.
+using SnapshotHandler = void (*)(PeerId host, const std::vector<uint8_t>& bytes, uint64_t checksum);
+void net_set_snapshot_handler(SnapshotHandler handler);

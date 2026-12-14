@@ -33,6 +33,8 @@ constexpr size_t kMaxMessage = kHeaderSize + kMaxPayload;
 
 constexpr size_t kMaxVersionText = 32;
 constexpr size_t kMaxText = 4096;
+constexpr size_t kMaxSnapshotChunk = 30000;
+constexpr size_t kMaxSnapshot = 1 << 20; // a whole galaxy, all chunks together
 
 enum class Type : uint8_t {
    Hello = 1,   // first message both ways: protocol and mod version
@@ -41,6 +43,7 @@ enum class Type : uint8_t {
    TestSeq = 4, // numbered test messages, checked for order
    Text = 5,    // text for Lua (Phase 4 tests; chat comes in Phase 11)
    Bye = 6,     // leaving on purpose
+   Snapshot = 7, // host to players: one chunk of the whole galaxy state
 };
 
 const char* type_name(uint8_t type);
@@ -78,6 +81,11 @@ struct Message {
    uint64_t ping_time_us = 0;
    uint32_t test_n = 0;
    std::string text;
+   uint32_t snap_id = 0;      // which snapshot this chunk belongs to
+   uint32_t snap_total = 0;   // size of the whole snapshot
+   uint32_t snap_offset = 0;  // where this chunk goes
+   uint64_t snap_checksum = 0; // gc::checksum of the whole snapshot
+   std::string snap_chunk;
 };
 
 // Decodes one whole message (header + payload). Anything malformed returns
@@ -91,6 +99,8 @@ std::vector<uint8_t> make_pong(uint32_t seq, uint32_t session, uint32_t id, uint
 std::vector<uint8_t> make_test_seq(uint32_t seq, uint32_t session, uint32_t n);
 std::vector<uint8_t> make_text(uint32_t seq, uint32_t session, const std::string& text);
 std::vector<uint8_t> make_bye(uint32_t seq, uint32_t session);
+std::vector<uint8_t> make_snapshot(uint32_t seq, uint32_t session, uint32_t id, uint32_t total, uint32_t offset,
+                                   uint64_t checksum, const uint8_t* chunk, size_t chunk_size);
 
 // Bounds-checked reader. After any failed read, ok() stays false and every
 // later read returns zero or empty.

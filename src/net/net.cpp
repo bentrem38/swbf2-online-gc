@@ -7,6 +7,7 @@
 
 #include "../gct/log.hpp"
 #include "../gct/version.hpp"
+#include "../gc/value.hpp"
 #include "local_transport.hpp"
 #ifdef _WIN32
 #include "steam_transport.hpp"
@@ -56,6 +57,11 @@ struct Peer {
    uint32_t test_count = 0;
    bool test_out_of_order = false;
    bool kicked = false; // waiting for the transport to close it
+   // Snapshot being received from the host.
+   uint32_t snap_id = 0;
+   uint64_t snap_checksum = 0;
+   uint32_t snap_total = 0;
+   std::vector<uint8_t> snap_buf;
 };
 
 NetSettings g_settings;
@@ -63,6 +69,12 @@ std::unique_ptr<Transport> g_transport;
 std::map<PeerId, Peer> g_peers;
 std::deque<NetEvent> g_events;
 uint32_t g_session = 0; // set per campaign in Phase 5
+std::vector<uint8_t> g_host_snapshot; // host: the latest galaxy
+uint64_t g_host_snapshot_checksum = 0;
+uint32_t g_host_snapshot_id = 0;
+SnapshotHandler g_snapshot_handler = nullptr;
+
+
 
 void push_event(NetEvent::Kind kind, PeerId peer, const std::string& text)
 {
@@ -76,6 +88,16 @@ void push_event(NetEvent::Kind kind, PeerId peer, const std::string& text)
 bool send_raw(PeerId id, const std::vector<uint8_t>& bytes)
 {
    return g_transport && g_transport->send(id, bytes.data(), bytes.size(), true);
+}
+
+void send_snapshot(PeerId id, Peer& p)
+{
+   const size_t total = g_host_snapshot.size();
+   for (size_t off = 0; off < total; off += wire::kMaxSnapshotChunk) {
+      const size_t n = total - off < wire::kMaxSnapshotChunk ? total - off : wire::kMaxSnapshotChunk;
+      send_raw(id, wire::make_snapshot(++p.out_seq, g_session, g_host_snapshot_id, (uint32_t)total, (uint32_t)off,
+                                       g_host_snapshot_checksum, g_host_snapshot.data() + off, n));
+   }
 }
 
 void kick_peer(PeerId id, Peer& p, const char* why)
@@ -140,6 +162,8 @@ void handle_message(PeerId id, Peer& p, const std::vector<uint8_t>& data)
       push_event(NetEvent::Kind::Joined, id, m.hello_mod_version);
       // Measure the round trip once on join.
       send_raw(id, wire::make_ping(++p.out_seq, g_session, p.next_ping_id++, now_us()));
+      // A player who joins mid-campaign gets the galaxy right away.
+      if (g_transport->is_host() && !g_host_snapshot.empty()) send_snapshot(id, p);
       break;
 
    case wire::Type::Ping:
@@ -174,6 +198,40 @@ void handle_message(PeerId id, Peer& p, const std::vector<uint8_t>& data)
       log_line("Net: peer %llu is leaving", (unsigned long long)id);
       kick_peer(id, p, "left");
       break;
+
+   case wire::Type::Snapshot: {
+      if (g_transport->is_host()) {
+         log_line("Net: dropped Snapshot from peer %llu: only the host sends the galaxy", (unsigned long long)id);
+         return;
+      }
+      if (m.snap_offset == 0) { // a new snapshot starts
+         p.snap_id = m.snap_id;
+         p.snap_total = m.snap_total;
+         p.snap_checksum = m.snap_checksum;
+         p.snap_buf.clear();
+         p.snap_buf.reserve(m.snap_total);
+      }
+      // Chunks arrive in order on a reliable channel; anything else is a broken sender.
+      if (m.snap_id != p.snap_id || m.snap_total != p.snap_total || m.snap_checksum != p.snap_checksum ||
+          m.snap_offset != p.snap_buf.size()) {
+         log_line("Net: dropped a snapshot chunk from peer %llu: out of place", (unsigned long long)id);
+         p.snap_buf.clear();
+         p.snap_total = 0;
+         return;
+      }
+      p.snap_buf.insert(p.snap_buf.end(), m.snap_chunk.begin(), m.snap_chunk.end());
+      if (p.snap_buf.size() < p.snap_total) return;
+
+      const uint64_t sum = gc::checksum(p.snap_buf.data(), p.snap_buf.size());
+      if (sum != p.snap_checksum) {
+         log_line("Net: snapshot %u from peer %llu failed its checksum, dropped", p.snap_id, (unsigned long long)id);
+      } else if (g_snapshot_handler) {
+         g_snapshot_handler(id, p.snap_buf, sum);
+      }
+      p.snap_buf.clear();
+      p.snap_total = 0;
+      break;
+   }
    }
 }
 
@@ -289,6 +347,27 @@ bool net_send_text(PeerId id, const std::string& text)
    for (unsigned char c : text)
       if (c < 0x20 || c == 0x7F) return false; // the other side would reject it
    return send_raw(id, wire::make_text(++p->out_seq, g_session, text));
+}
+
+void net_set_host_snapshot(const std::vector<uint8_t>& bytes, uint64_t checksum)
+{
+   if (bytes.empty() || bytes.size() > wire::kMaxSnapshot) return;
+   g_host_snapshot = bytes;
+   g_host_snapshot_checksum = checksum;
+   ++g_host_snapshot_id;
+   if (!g_transport || !g_transport->is_host()) return;
+   int sent = 0;
+   for (auto& [id, p] : g_peers) {
+      if (!p.hello_done || p.kicked) continue;
+      send_snapshot(id, p);
+      ++sent;
+   }
+   log_line("Net: sent galaxy snapshot %u (%u bytes) to %d player(s)", g_host_snapshot_id, (unsigned)bytes.size(), sent);
+}
+
+void net_set_snapshot_handler(SnapshotHandler handler)
+{
+   g_snapshot_handler = handler;
 }
 
 bool net_pop_event(NetEvent& out)

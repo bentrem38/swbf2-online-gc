@@ -69,9 +69,22 @@ constexpr uintptr_t lua_pushnil = 0x0069C040;    // (D, B)
 constexpr uintptr_t lua_pushboolean = 0x0069BF10; // (D, B)
 constexpr uintptr_t lua_type = 0x0069C680;       // (D, B)
 constexpr uintptr_t lua_pcall = 0x0069BEB0;      // (D, B)
+constexpr uintptr_t lua_next = 0x0069BE70;       // (D, B)
+constexpr uintptr_t lua_tonumber = 0x0069C510;   // returns float (D, B)
+constexpr uintptr_t lua_toboolean = 0x0069C4D0;  // (D, B)
+constexpr uintptr_t lua_newtable = 0x0069BDB0;   // (D, B)
+constexpr uintptr_t lua_rawset = 0x0069C1E0;     // (D, B)
+constexpr uintptr_t lua_checkstack = 0x0069B8E0; // (D, B)
+constexpr uintptr_t lua_pushnumber = 0x0069C060; // takes float (D, B)
 constexpr uintptr_t lua_dobuffer = 0x0069B700;   // load + pcall, errors go to _ALERT (D lauxlib.cpp, B)
 
 constexpr int LUA_GLOBALSINDEX = -10001;
+constexpr int LUA_REGISTRYINDEX = -10000;
+constexpr int LUA_TNIL = 0;
+constexpr int LUA_TBOOLEAN = 1;
+constexpr int LUA_TNUMBER = 3;
+constexpr int LUA_TSTRING = 4;
+constexpr int LUA_TTABLE = 5;
 constexpr int LUA_TFUNCTION = 6;
 
 // LuaHelper globals: the one lua_State the game uses, and whether it is open.

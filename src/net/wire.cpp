@@ -15,6 +15,7 @@ const char* type_name(uint8_t type)
    case Type::TestSeq: return "TestSeq";
    case Type::Text: return "Text";
    case Type::Bye: return "Bye";
+   case Type::Snapshot: return "Snapshot";
    }
    return "unknown";
 }
@@ -195,6 +196,18 @@ std::vector<uint8_t> make_bye(uint32_t seq, uint32_t session)
    return w.finish();
 }
 
+std::vector<uint8_t> make_snapshot(uint32_t seq, uint32_t session, uint32_t id, uint32_t total, uint32_t offset,
+                                   uint64_t checksum, const uint8_t* chunk, size_t chunk_size)
+{
+   Writer w(Type::Snapshot, seq, session);
+   w.u32(id);
+   w.u32(total);
+   w.u32(offset);
+   w.u64(checksum);
+   w.str(std::string((const char*)chunk, chunk_size), kMaxSnapshotChunk);
+   return w.finish();
+}
+
 // ---- Decoding --------------------------------------------------------------
 
 size_t frame_size(const uint8_t* data, size_t size, Error& err)
@@ -249,6 +262,22 @@ Error decode(const uint8_t* data, size_t size, Message& out)
       if (r.ok() && !no_control_chars(out.text)) return Error::BadPayload;
       break;
    case Type::Bye:
+      break;
+   case Type::Snapshot:
+      out.snap_id = r.u32();
+      out.snap_total = r.u32();
+      out.snap_offset = r.u32();
+      out.snap_checksum = r.u64();
+      out.snap_chunk = r.str(kMaxSnapshotChunk);
+      if (r.ok()) {
+         // The chunk must lie inside a snapshot of an allowed size, and only
+         // the last chunk may be short of the full chunk size.
+         const uint64_t end = (uint64_t)out.snap_offset + out.snap_chunk.size();
+         if (out.snap_total == 0 || out.snap_total > kMaxSnapshot || out.snap_chunk.empty() ||
+             end > out.snap_total || (out.snap_offset % kMaxSnapshotChunk) != 0 ||
+             (end != out.snap_total && out.snap_chunk.size() != kMaxSnapshotChunk))
+            return Error::BadPayload;
+      }
       break;
    default:
       return Error::UnknownType;

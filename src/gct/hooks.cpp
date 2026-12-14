@@ -30,6 +30,7 @@
 #include "game_addrs.hpp"
 #include "log.hpp"
 #include "lua_bridge.hpp"
+#include "gc_sync.hpp"
 #include "../net/net.hpp"
 
 uintptr_t g_exe_base = 0;
@@ -173,6 +174,7 @@ struct LuaHook {
    const char* event;   // what it means, for the log
    lua_CFunction wrapper;
    lua_CFunction original;
+   void (*before)(lua_State*); // runs before the game's function, if set
 };
 
 static int call_lua_hook(int index, lua_State* L);
@@ -184,19 +186,20 @@ static int __cdecl lua_wrapper(lua_State* L)
 }
 
 static LuaHook g_lua_hooks[] = {
-   {"ScriptCB_EnterMission", addr::ScriptCB_EnterMission, "battle launch", lua_wrapper<0>, nullptr},
-   {"ScriptCB_GetLastBattleVictory", addr::ScriptCB_GetLastBattleVictory, "battle result read", lua_wrapper<1>, nullptr},
-   {"ScriptCB_SaveMetagameState", addr::ScriptCB_SaveMetagameState, "Galactic Conquest save", lua_wrapper<2>, nullptr},
-   {"ScriptCB_LoadMetagameState", addr::ScriptCB_LoadMetagameState, "Galactic Conquest load", lua_wrapper<3>, nullptr},
-   {"ScriptCB_BeginLobby", addr::ScriptCB_BeginLobby, "host multiplayer game", lua_wrapper<4>, nullptr},
-   {"ScriptCB_LaunchLobby", addr::ScriptCB_LaunchLobby, "host starts match", lua_wrapper<5>, nullptr},
-   {"ScriptCB_BeginJoinSpecial", addr::ScriptCB_BeginJoinSpecial, "join game by ID", lua_wrapper<6>, nullptr},
+   {"ScriptCB_EnterMission", addr::ScriptCB_EnterMission, "battle launch", lua_wrapper<0>, nullptr, nullptr},
+   {"ScriptCB_GetLastBattleVictory", addr::ScriptCB_GetLastBattleVictory, "battle result read", lua_wrapper<1>, nullptr, nullptr},
+   {"ScriptCB_SaveMetagameState", addr::ScriptCB_SaveMetagameState, "Galactic Conquest save", lua_wrapper<2>, nullptr, gc_sync_on_save_metagame},
+   {"ScriptCB_LoadMetagameState", addr::ScriptCB_LoadMetagameState, "Galactic Conquest load", lua_wrapper<3>, nullptr, nullptr},
+   {"ScriptCB_BeginLobby", addr::ScriptCB_BeginLobby, "host multiplayer game", lua_wrapper<4>, nullptr, nullptr},
+   {"ScriptCB_LaunchLobby", addr::ScriptCB_LaunchLobby, "host starts match", lua_wrapper<5>, nullptr, nullptr},
+   {"ScriptCB_BeginJoinSpecial", addr::ScriptCB_BeginJoinSpecial, "join game by ID", lua_wrapper<6>, nullptr, nullptr},
 };
 
 static int call_lua_hook(int index, lua_State* L)
 {
    LuaHook& h = g_lua_hooks[index];
    log_line("Hook fired: %s (%s)", h.name, h.event);
+   if (h.before) h.before(L);
    return h.original(L);
 }
 

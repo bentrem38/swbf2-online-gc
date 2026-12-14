@@ -10,70 +10,10 @@
 
 #include "../net/net.hpp"
 #include "game_addrs.hpp"
+#include "lua_api.hpp"
 #include "log.hpp"
 #include "version.hpp"
 
-// ---- The game's own Lua functions --------------------------------------------
-// The mod never brings its own copy of Lua: two copies would not share state.
-
-namespace lua {
-using gettop_t = int(__cdecl*)(lua_State*);
-using settop_t = void(__cdecl*)(lua_State*, int);
-using insert_t = void(__cdecl*)(lua_State*, int);
-using gettable_t = void(__cdecl*)(lua_State*, int);
-using settable_t = void(__cdecl*)(lua_State*, int);
-using pushlstring_t = void(__cdecl*)(lua_State*, const char*, size_t);
-using pushcclosure_t = void(__cdecl*)(lua_State*, lua_CFunction, int);
-using tostring_t = const char*(__cdecl*)(lua_State*, int);
-using dobuffer_t = int(__cdecl*)(lua_State*, const char*, size_t, const char*);
-using pushnil_t = void(__cdecl*)(lua_State*);
-using pushboolean_t = void(__cdecl*)(lua_State*, int);
-using type_t = int(__cdecl*)(lua_State*, int);
-using pcall_t = int(__cdecl*)(lua_State*, int, int, int);
-
-static gettop_t gettop;
-static settop_t settop;
-static insert_t insert;
-static gettable_t gettable;
-static settable_t settable;
-static pushlstring_t pushlstring;
-static pushcclosure_t pushcclosure;
-static tostring_t tostring;
-static dobuffer_t dobuffer;
-static pushnil_t pushnil;
-static pushboolean_t pushboolean;
-static type_t type;
-static pcall_t pcall;
-
-static void resolve()
-{
-   gettop = game_ptr<gettop_t>(addr::lua_gettop);
-   settop = game_ptr<settop_t>(addr::lua_settop);
-   insert = game_ptr<insert_t>(addr::lua_insert);
-   gettable = game_ptr<gettable_t>(addr::lua_gettable);
-   settable = game_ptr<settable_t>(addr::lua_settable);
-   pushlstring = game_ptr<pushlstring_t>(addr::lua_pushlstring);
-   pushcclosure = game_ptr<pushcclosure_t>(addr::lua_pushcclosure);
-   tostring = game_ptr<tostring_t>(addr::lua_tostring);
-   dobuffer = game_ptr<dobuffer_t>(addr::lua_dobuffer);
-   pushnil = game_ptr<pushnil_t>(addr::lua_pushnil);
-   pushboolean = game_ptr<pushboolean_t>(addr::lua_pushboolean);
-   type = game_ptr<type_t>(addr::lua_type);
-   pcall = game_ptr<pcall_t>(addr::lua_pcall);
-}
-
-static void pushstring(lua_State* L, const char* s)
-{
-   pushlstring(L, s, strlen(s));
-}
-
-static void set_global_function(lua_State* L, const char* name, lua_CFunction fn)
-{
-   pushstring(L, name);
-   pushcclosure(L, fn, 0);
-   settable(L, addr::LUA_GLOBALSINDEX);
-}
-} // namespace lua
 
 // ---- Settings ----------------------------------------------------------------
 

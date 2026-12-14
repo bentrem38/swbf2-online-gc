@@ -50,6 +50,8 @@ add_library(gct SHARED
    src/gct/exe_check.cpp
    src/gct/hooks.cpp
    src/gct/lua_bridge.cpp
+   src/gct/gc_sync.cpp
+   src/gc/value.cpp
    src/net/wire.cpp
    src/net/local_transport.cpp
    src/net/steam_transport.cpp

@@ -13,6 +13,7 @@
 #include "exe_check.hpp"
 #include "hooks.hpp"
 #include "lua_bridge.hpp"
+#include "gc_sync.hpp"
 #include "../net/net.hpp"
 #include "log.hpp"
 #include "version.hpp"
@@ -116,6 +117,7 @@ extern "C" __declspec(dllexport) BOOL __cdecl GCT_Init(uintptr_t exe_base, const
       if (net.max_players > 16) net.max_players = 16;
       net_configure(net);
       lua_bridge_init(gct_dir, ini_path);
+      gc_sync_init();
       hooks_install(exe_base, ini_path);
    } else {
       log_line("Executable not recognized. Mod disabled; the game runs normally.");
