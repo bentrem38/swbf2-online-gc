@@ -11,6 +11,7 @@
 #include "../net/net.hpp"
 #include "game_addrs.hpp"
 #include "lua_api.hpp"
+#include "gc_sync.hpp"
 #include "log.hpp"
 #include "version.hpp"
 
@@ -232,6 +233,7 @@ void lua_bridge_on_frame(unsigned state_hash, lua_State* L)
    if (!L) return;
    if (!g_scripts_pending) {
       deliver_net_events(L);
+      gc_sync_on_frame(state_hash, L);
       return;
    }
    g_scripts_pending = false;

@@ -83,6 +83,33 @@ bool read_lua(lua_State* L, int idx, gc::Value& out, size_t depth, ReadStats& st
    }
 }
 
+// Builds the Lua version of a checked Value on top of the stack.
+bool push_lua(lua_State* L, const gc::Value& v, size_t depth)
+{
+   if (depth >= kLimits.max_depth || !lua::checkstack(L, 4)) return false;
+   switch (v.kind) {
+   case gc::Value::Kind::Nil: lua::pushnil(L); return true;
+   case gc::Value::Kind::False: lua::pushboolean(L, 0); return true;
+   case gc::Value::Kind::True: lua::pushboolean(L, 1); return true;
+   case gc::Value::Kind::Number: lua::pushnumber(L, v.number); return true;
+   case gc::Value::Kind::String: lua::pushlstring(L, v.str.data(), v.str.size()); return true;
+   case gc::Value::Kind::Table: {
+      lua::newtable(L);
+      const int t = lua::gettop(L);
+      for (const gc::Entry& e : v.entries) {
+         if (!push_lua(L, e.key, depth + 1)) return false;
+         if (!push_lua(L, e.value, depth + 1)) return false;
+         lua::rawset(L, t);
+      }
+      return true;
+   }
+   }
+   return false;
+}
+
+gc::Value g_pending;        // the newest galaxy from the host, not yet applied
+bool g_has_pending = false;
+
 void on_snapshot(PeerId host, const std::vector<uint8_t>& bytes, uint64_t checksum)
 {
    gc::Value state;
@@ -95,7 +122,8 @@ void on_snapshot(PeerId host, const std::vector<uint8_t>& bytes, uint64_t checks
       if (k.kind == gc::Value::Kind::String && k.str == "n" && v.kind == gc::Value::Kind::Number) count = v.number;
    log_line("GC: received the galaxy from host %llu: %u bytes, %d values, checksum %016llx, valid",
             (unsigned long long)host, (unsigned)bytes.size(), (int)count, (unsigned long long)checksum);
-   // 5b: hand `state` to Lua and load it into ifs_freeform_main.
+   g_pending = std::move(state);
+   g_has_pending = true; // applied on the next frame in the shell
 }
 
 } // namespace
@@ -128,4 +156,29 @@ void gc_sync_on_save_metagame(lua_State* L)
    log_line("GC: galaxy saved by the game: %d values, %u bytes, checksum %016llx%s", n, (unsigned)bytes.size(),
             (unsigned long long)sum, st.skipped ? " (non-data values skipped)" : "");
    if (net_is_host()) net_set_host_snapshot(bytes, sum);
+}
+
+void gc_sync_on_frame(unsigned state_hash, lua_State* L)
+{
+   if (!g_has_pending || state_hash != addr::kStateHashShell) return;
+
+   const int top = lua::gettop(L);
+   lua::pushstring(L, "gct_apply_galaxy");
+   lua::gettable(L, addr::LUA_GLOBALSINDEX);
+   if (lua::type(L, -1) != addr::LUA_TFUNCTION) {
+      lua::settop(L, top); // shell.lua has not defined it (yet)
+      return;
+   }
+   g_has_pending = false;
+   if (!push_lua(L, g_pending, 0)) {
+      log_line("GC: could not build the galaxy in Lua, not applied");
+      lua::settop(L, top);
+      return;
+   }
+   log_line("GC: applying the host's galaxy");
+   if (lua::pcall(L, 1, 0, 0) != 0) {
+      const char* msg = lua::tostring(L, -1);
+      log_line("Lua error in gct_apply_galaxy (the game keeps running): %s", msg ? msg : "(no message)");
+   }
+   lua::settop(L, top);
 }
